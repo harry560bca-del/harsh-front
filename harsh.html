@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Harshdeep — Pro Portal</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net"/>
+<style>
+:root{--bg:#091226;--card:rgba(255,255,255,0.03);--accent:#06b6d4}
+*{box-sizing:border-box}body{font-family:Inter,Arial;background:linear-gradient(180deg,#041026,#08131f);color:#e6f7fb;margin:0;padding:24px}
+.container{max-width:1100px;margin:0 auto}
+.header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.card{background:var(--card);padding:14px;border-radius:10px;margin-bottom:12px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+h1{margin:0}
+input,button,textarea{padding:8px;border-radius:8px;border:none}
+button{background:var(--accent);color:#022;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 320px;gap:12px}
+.small{font-size:13px;color:#bfeaf7}
+.example-card{padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);margin-bottom:8px}
+.preview{border:1px solid rgba(255,255,255,0.04);border-radius:8px;height:360px;width:100%}
+.codebox{background:#021827;padding:10px;border-radius:8px;color:#bff0fb;max-height:220px;overflow:auto}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div><h1>Harshdeep Patil — Pro Portal</h1><div class="small">Company-grade look for college showcase</div></div>
+    <div id="userArea"></div>
+  </div>
+
+  <div id="auth" class="card">
+    <div style="display:flex;gap:12px">
+      <div style="flex:1">
+        <h3>Create account</h3>
+        <input id="rname" placeholder="Name"/><br/><input id="remail" placeholder="Email"/><br/><input id="rpass" type="password" placeholder="Password"/><br/><button onclick="register()">Create</button>
+      </div>
+      <div style="flex:1">
+        <h3>Login</h3>
+        <input id="lemail" placeholder="Email"/><br/><input id="lpass" type="password" placeholder="Password"/><br/><button onclick="login()">Login</button>
+      </div>
+    </div>
+    <div id="authMsg" class="small"></div>
+  </div>
+
+  <div id="app" style="display:none">
+    <div class="card grid">
+      <div>
+        <h3>BCA Guide</h3>
+        <div id="contentArea" class="card" style="white-space:pre-wrap;max-height:300px;overflow:auto">Loading...</div>
+
+        <h3>Tools & Projects</h3>
+        <div id="toolsList"></div>
+      </div>
+
+      <div>
+        <div class="card">
+          <div id="projMeta">Select a project</div>
+          <pre id="projSource" class="codebox"></pre>
+          <div style="margin-top:8px"><button onclick="runProj()">Run</button></div>
+        </div>
+        <div class="card">
+          <h4>Live Preview</h4>
+          <iframe id="preview" class="preview"></iframe>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Upload Files</h3>
+      <input type="file" id="fileInput"/><button onclick="upload()">Upload</button>
+      <div id="uploadMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// REPLACE this with your Render backend URL after deploying backend
+let backendURL = "https://harshp-back.onrender.com";
+
+function setToken(t,u){ localStorage.setItem('token', t); localStorage.setItem('user', JSON.stringify(u)); }
+function getToken(){ return localStorage.getItem('token'); }
+function getUser(){ return JSON.parse(localStorage.getItem('user')||'{}'); }
+
+async function register(){
+  const name=document.getElementById('rname').value, email=document.getElementById('remail').value, password=document.getElementById('rpass').value;
+  const res = await fetch(backendURL + '/api/auth/register', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name, email, password }) });
+  const j = await res.json(); if(j.token){ setToken(j.token,j.user); showApp(); } else document.getElementById('authMsg').innerText = j.error || 'Register failed';
+}
+
+async function login(){
+  const email=document.getElementById('lemail').value, password=document.getElementById('lpass').value;
+  const res = await fetch(backendURL + '/api/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email, password }) });
+  const j = await res.json(); if(j.token){ setToken(j.token,j.user); showApp(); } else document.getElementById('authMsg').innerText = j.error || 'Login failed';
+}
+
+function logout(){ localStorage.removeItem('token'); localStorage.removeItem('user'); location.reload(); }
+
+async function showApp(){
+  document.getElementById('auth').style.display='none'; document.getElementById('app').style.display='block';
+  document.getElementById('userArea').innerHTML = '<div class="small">Logged in as '+(getUser().name||'')+' <button onclick="logout()">Logout</button></div>';
+  await loadContent(); await loadTools();
+}
+
+async function loadContent(){
+  const res = await fetch(backendURL + '/api/content', { headers: { Authorization: 'Bearer ' + getToken() } });
+  if(res.status===200){ const t = await res.text(); document.getElementById('contentArea').innerText = t; } else { document.getElementById('contentArea').innerText = 'Login and ensure backend URL is set correctly.'; }
+}
+
+let tools = [];
+async function loadTools(){
+  const res = await fetch(backendURL + '/api/examples', { headers: { Authorization: 'Bearer ' + getToken() } });
+  if(res.status===200){ tools = await res.json(); renderTools(); } else document.getElementById('toolsList').innerText='Unable to load tools (check backend URL)';
+}
+
+function renderTools(){
+  const el = document.getElementById('toolsList'); el.innerHTML='';
+  tools.forEach((t,i)=>{
+    const d = document.createElement('div'); d.className='example-card'; d.innerHTML = '<strong>'+t.title+'</strong><div class="small">'+t.lang+'</div><div>'+t.description+'</div><button onclick="selectProj('+i+')">Open</button>';
+    el.appendChild(d);
+  });
+}
+
+let sel = null;
+function selectProj(i){ sel = tools[i]; document.getElementById('projMeta').innerText = sel.title + ' — ' + sel.lang; document.getElementById('projSource').innerText = sel.source; }
+function runProj(){ if(!sel) return alert('Select project first'); if(sel.lang==='Python'){ runPy(sel.source); } else { document.getElementById('preview').srcdoc = sel.source; } }
+
+async function runPy(code){
+  const iframe = document.getElementById('preview');
+  const src = `<html><body><pre id="out"></pre><script> (async()=>{ const script=document.createElement('script'); script.src='https://cdn.jsdelivr.net/pyodide/v0.23.4/full/pyodide.js'; document.head.appendChild(script); script.onload=async()=>{ const py=await loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v0.23.4/full/'}); try{ let result = await py.runPythonAsync(\`${code.replace(/`/g,'\\`')}\`); document.getElementById('out').innerText = String(result || ''); }catch(e){ document.getElementById('out').innerText = 'Error: '+e;} }; })();</script></body></html>`;
+  iframe.srcdoc = src;
+}
+
+async function upload(){
+  const fi = document.getElementById('fileInput'); if(!fi.files.length) return alert('Select file');
+  const fd = new FormData(); fd.append('file', fi.files[0]);
+  const res = await fetch(backendURL + '/api/upload', { method:'POST', headers: { Authorization: 'Bearer ' + getToken() }, body: fd });
+  const j = await res.json(); document.getElementById('uploadMsg').innerText = j.message || j.error || 'Upload failed';
+}
+
+window.addEventListener('load', ()=>{ if(getToken()) showApp(); });
+</script>
+</body>
+</html>
